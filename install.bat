@@ -9,11 +9,11 @@ set PYTHONUTF8=1
 if not exist "requirements.txt" goto :notextracted
 if not exist "lab\setup.py" goto :notextracted
 
-rem --- find a real Python 3.10+ (the "python" Microsoft Store shortcut is not one) ---
+rem --- find a real Python 3.12+ (the "python" Microsoft Store shortcut is not one) ---
 set "PY="
-py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>nul && set "PY=py -3"
-if not defined PY python -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>nul && set "PY=python"
-if not defined PY python3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>nul && set "PY=python3"
+py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul && set "PY=py -3"
+if not defined PY python -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul && set "PY=python"
+if not defined PY python3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul && set "PY=python3"
 if not defined PY goto :nopython
 echo Using:
 %PY% --version
@@ -27,9 +27,8 @@ if not exist ".venv\Scripts\python.exe" %PY% -m venv .venv
 if not exist ".venv\Scripts\python.exe" goto :fail
 
 echo.
-echo [2/4] Installing the libraries (numpy, pandas, tzdata, websocket-client)...
-".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --upgrade pip
-".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -r requirements.txt
+echo [2/4] Installing the libraries (the exact versions in requirements.txt)...
+".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --require-hashes --only-binary :all: -r requirements.txt
 if errorlevel 1 goto :fail
 
 echo.
@@ -54,7 +53,7 @@ exit /b 1
 
 :nopython
 echo.
-echo  Python 3.10 or newer was not found.
+echo  Python 3.12 or newer was not found.
 echo  1. Install it free from https://www.python.org/downloads/
 echo  2. In the installer, TICK "Add python.exe to PATH" at the bottom, then Install Now.
 echo  3. Close this window and double-click install.bat again.

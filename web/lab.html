@@ -115,11 +115,11 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
       <div class="list" id="best"></div></div>
   </div>
 
-  <div class="sec">WHAT KIND OF STOCKS IT WORKS IN <small>average net per trade of the system's 2,300+ trades, by type</small></div>
+  <div class="sec">WHAT KIND OF STOCKS IT WORKS IN <small>average net per trade of the system's own trades, by type</small></div>
   <div class="prof" id="prof"></div>
   <div class="note" id="profnote"></div>
 
-  <div class="sec">SWING LEADERBOARD <small>only the strategies that beat the universe, in and out of sample</small></div>
+  <div class="sec">SWING LEADERBOARD <small>only the strategies that beat the universe before and after July 2024</small></div>
   <div class="card tw" style="margin-top:10px">
     <table class="lb" id="swlb"></table>
     <div class="note" id="removed"></div>
@@ -130,7 +130,7 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const sg = v => v == null ? "–" : (v > 0 ? "+" : "") + v;
 const show = (sym, strat) => window.labShow && window.labShow(sym, strat || "candidate", "1d");
 let SWD = null, SWC = null, SWH = null, PREV = "";
@@ -207,13 +207,13 @@ function board() {
   const c = SWD.candidate, rows = Object.entries(SWD.strategies).map(([k, v]) => ({k, ...v})).sort((a, b) => b.excess - a.excess);
   const mx = Math.max(.3, ...rows.map(r => Math.abs(r.excess)), ...rows.map(r => Math.abs(r.OOS_exc)));
   const bb = v => `<span class="bar" style="width:${Math.abs(v) / mx * 50}px;background:${v >= 0 ? "var(--up)" : "var(--down)"}"></span><span class="${v >= 0 ? "up" : "down"}">${sg(v)}%</span>`;
-  $("swlb").innerHTML = `<thead><tr><th>Strategy</th><th>Exit</th><th>Trades</th><th>Win %</th><th>Avg hold</th><th>Net / trade</th><th>Edge vs universe</th><th>Out-of-sample edge</th><th>Years</th></tr></thead><tbody>` +
+  $("swlb").innerHTML = `<thead><tr><th>Strategy</th><th>Exit</th><th>Trades</th><th>Win %</th><th>Avg hold</th><th>Net / trade</th><th>Edge vs universe</th><th>Edge since July 2024</th><th>Years</th></tr></thead><tbody>` +
     rows.map(r => `<tr data-s="${esc(r.k)}"><td>${r.k === c.strat ? "★ " : ""}${esc(r.k)}</td><td>${esc(r.exit_name)}</td><td>${r.n.toLocaleString("en-IN")}</td><td>${r.win}</td><td>${r.days}d</td>
       <td class="${r.net >= 0 ? "up" : "down"}">${sg(r.net)}%</td><td>${bb(r.excess)}</td><td>${bb(r.OOS_exc)}</td>
       <td><span class="yb">${Object.entries(r.years).map(([y, v]) => `<i title="${y}: ${sg(v)}% a trade" style="background:${v >= 0 ? "var(--up)" : "var(--down)"};opacity:${.35 + Math.min(.65, Math.abs(v) / 4)}"></i>`).join("")}</span></td></tr>`).join("") + "</tbody>";
   $("swlb").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => show("RELIANCE", tr.dataset.s));
-  $("removed").innerHTML = `★ = the system. "Edge vs universe" = the trade's return minus the equal-weight universe over the same days, which strips out the bull run and the survivorship bias. Out-of-sample = trades from July 2024 on. Click a row to see its trades on a chart.<br>
-    <b>Removed</b> (no edge over the universe, or it vanished out of sample): ${SWD.removed.map(esc).join(", ")}.`;
+  $("removed").innerHTML = `★ = the system. "Edge vs universe" = the trade's return minus the equal-weight universe over the same days, which takes out most of the bull run. It does not take out all of the survivorship bias: both sides use today's list of stocks. "Since July 2024" is not an independent test: strategies are only listed here if they also did well in that period, so expect less from them in future. Click a row to see its trades on a chart.<br>
+    <b>Removed</b> (no edge over the universe, or it vanished after July 2024): ${SWD.removed.map(esc).join(", ")}.`;
 }
 
 function robust() {

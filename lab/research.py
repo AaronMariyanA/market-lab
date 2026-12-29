@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from sm import market as M
+from sm import safe
 from sx import universe as U
 from . import bars as B
 from . import industries as I
@@ -89,7 +90,7 @@ def wiki(name):
             # only the company's own page: HDFC Bank must never show the page of HDFC Life
             if ext and want and (_plain(title) == want or _plain(ext).startswith(want)):
                 sent = re.split(r"(?<=[.!?])\s+", ext)
-                return {"text": " ".join(sent[:3]), "url": (p.get("content_urls") or {}).get("desktop", {}).get("page"), "title": title}
+                return {"text": " ".join(sent[:3]), "url": safe.link((p.get("content_urls") or {}).get("desktop", {}).get("page"), None), "title": title}
     except Exception:
         return None
     return None
@@ -317,7 +318,7 @@ def build(sym):
 
 
 def report(sym, fresh=False):
-    p = DIR / f"{sym}.json"
+    p = safe.symbol_file(DIR, sym, ".json")
     if not fresh and p.exists() and time.time() - p.stat().st_mtime < 12 * 3600:
         return json.loads(p.read_text())
     r = build(sym)

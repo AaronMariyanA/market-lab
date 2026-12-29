@@ -10,15 +10,14 @@ from . import swing as S
 
 def panels():
     O, C = {}, {}
-    for p in sorted((B.ROOT / "1d").glob("*.pkl")):
-        if p.stem in B.INDICES:
+    for s in B.symbols("1d"):
+        d = None if s in B.INDICES else B.load(s, "1d")
+        if d is None:
             continue
-        d = pd.read_pickle(p)
         d = d[d.volume > 0]
-        d = d[~d.index.duplicated(keep="last")]
         idx = [x.date() for x in d.index]
-        O[p.stem] = pd.Series(d.open.values, index=idx)
-        C[p.stem] = pd.Series(d.close.values, index=idx)
+        O[s] = pd.Series(d.open.values, index=idx)
+        C[s] = pd.Series(d.close.values, index=idx)
     return pd.DataFrame(O).sort_index(), pd.DataFrame(C).sort_index()
 
 
@@ -31,14 +30,10 @@ def simulate(trades, O, C, k=10, capital=1_000_000, start=None, mkt=None):
     dates = [d for d in C.index if (start is None or pd.Timestamp(d) >= pd.Timestamp(start))]
     cash, pos, eq, log = capital, {}, [], []
     for d in dates:
-        # exits first (at the trade's own exit price, after costs)
-        for sym in [s for s, p in pos.items() if p["d_out"] <= d]:
-            p = pos.pop(sym)
-            px = p["entry"] * (1 + p["gross"] / 100)
-            cash += p["sh"] * px - p["sh"] * p["entry"] * S.COST
-            log.append({**p, "pnl": p["sh"] * (px - p["entry"]) - p["sh"] * p["entry"] * S.COST})
+        # buys first: they happen at the open, when only yesterday's closing value and cash are known and a position
+        # that is sold later in the day still takes up its place and its money
         if d in by_day and (mkt is None or mkt.get(d, True)):
-            value = cash + sum(p["sh"] * C.at[d, s] if np.isfinite(C.at[d, s]) else p["sh"] * p["entry"] for s, p in pos.items())
+            value = eq[-1][1] if eq else capital
             for _, r in by_day[d].iterrows():
                 if len(pos) >= k or r.sym in pos:
                     continue
@@ -51,6 +46,12 @@ def simulate(trades, O, C, k=10, capital=1_000_000, start=None, mkt=None):
                     continue
                 cash -= sh * e
                 pos[r.sym] = {"sym": r.sym, "sh": sh, "entry": e, "d_in": d, "d_out": r.d_out, "gross": r.gross, "strat": r.strat}
+        # then the day's sales (at the trade's own exit price, after costs), also of a trade that began today
+        for sym in [s for s, p in pos.items() if p["d_out"] <= d]:
+            p = pos.pop(sym)
+            px = p["entry"] * (1 + p["gross"] / 100)
+            cash += p["sh"] * px - p["sh"] * p["entry"] * S.COST
+            log.append({**p, "pnl": p["sh"] * (px - p["entry"]) - p["sh"] * p["entry"] * S.COST})
         mtm = cash + sum(p["sh"] * (C.at[d, s] if np.isfinite(C.at[d, s]) else p["entry"]) for s, p in pos.items())
         eq.append((d, mtm))
     e = pd.Series(dict(eq))

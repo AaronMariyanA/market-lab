@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
+from sm import safe
 from . import market as M
 
 _CACHE = {}
@@ -51,7 +52,7 @@ def search(q, days=30, limit=20):
             continue
         if t < cutoff:
             continue
-        out.append({"time": t.isoformat(), "title": title, "source": src, "link": it.findtext("link", ""), "tag": tag(title)})
+        out.append({"time": t.isoformat(), "title": title, "source": src, "link": safe.link(it.findtext("link", "")), "tag": tag(title)})
     out.sort(key=lambda x: x["time"], reverse=True)
     _CACHE[key] = (time.time(), out[:limit])
     return out[:limit]

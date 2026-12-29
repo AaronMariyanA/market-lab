@@ -15,6 +15,8 @@ import pandas as pd
 
 from . import feed as F
 from . import market as M
+from . import safe
+from . import store
 
 BARS = M.DATA / "bars"
 IDX = ("NIFTY", "BANKNIFTY", "SENSEX")
@@ -24,13 +26,7 @@ LOCK = threading.Lock()
 
 
 def _load(sym, tf):
-    p = BARS / tf / f"{sym}.pkl"
-    if not p.exists():
-        return None
-    try:
-        return pd.read_pickle(p)
-    except Exception:
-        return None
+    return store.load_or_none(safe.symbol_file(BARS / tf, sym, store.EXT))
 
 
 def dates():
@@ -57,7 +53,7 @@ def _prep(day):
             return _DAY[day]
     d0 = Date.fromisoformat(day)
     meta = F.STATE.get("meta") or {}
-    syms = list(meta) or [p.stem for p in (BARS / "5m").glob("*.pkl") if p.stem not in IDX]
+    syms = list(meta) or [s for s in (p.name[:-len(store.EXT)] for p in (BARS / "5m").glob("*" + store.EXT)) if s not in IDX and not s.startswith(".")]
     out = {}
     for s in syms + list(IDX):
         b5, b1 = _load(s, "5m"), _load(s, "1d")

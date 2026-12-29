@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from sm import market as M
+from sm import store
 from . import bars as B
 from . import swing as S
 from . import swing_pf as P
@@ -28,7 +29,7 @@ EXIT_NAMES = {"trail3": "3-ATR trailing stop", "ema20": "close under 20 EMA", "r
 
 def _load(sym):
     p = B.path(sym, "1d")
-    if not p.exists() or time.time() - p.stat().st_mtime > 18 * 3600:
+    if B.stale(p, 18):
         try:
             B.save(sym, "1d", B.download(sym, "1d"))
         except Exception:
@@ -36,8 +37,7 @@ def _load(sym):
     d = B.load(sym, "1d")
     if d is None:
         return None
-    d = d[d.volume > 0]
-    return d[~d.index.duplicated(keep="last")]
+    return B.finished(d[d.volume > 0])
 
 
 def setup_state(f):
@@ -117,7 +117,7 @@ def scan(log=print):
     nifty = S.nifty_table()
     sig, opn, forming, recent = [], [], [], []
     cut = time.time() - 15 * 86400
-    syms = [p.stem for p in sorted((B.ROOT / "1d").glob("*.pkl")) if p.stem not in S.SKIP]
+    syms = [s for s in B.symbols("1d") if s not in S.SKIP]
     for s in syms:
         try:
             r = trades_for(s, CAND["strat"], CAND["exit"], nifty)
@@ -145,7 +145,7 @@ def scan(log=print):
 def build_summary():
     """Research numbers for the Lab (run after python -m lab.swing)."""
     from . import swing_an as A
-    t = pd.read_pickle(B.ROOT.parent / "swing_trades.pkl")
+    t = store.load(S.TRADES)
     ew_i, _ = A.ew_index()
     T, tt = A.table(t, ew_i)
     rows = {}
@@ -216,7 +216,7 @@ def summary():
     cp = M.DATA / "classification.json"
     if s.get("profile") is not None and cp.exists() and cp.stat().st_mtime > (s.get("cls_mtime") or 0) + 60:
         try:
-            s["profile"], s["best_stocks"] = stock_profile(pd.read_pickle(B.ROOT.parent / "swing_trades.pkl"))
+            s["profile"], s["best_stocks"] = stock_profile(store.load(S.TRADES))
             s["cls_mtime"] = cp.stat().st_mtime
             OUT.write_text(json.dumps({k: v for k, v in s.items() if k not in ("live", "list", "exits")}, default=float))
         except Exception:

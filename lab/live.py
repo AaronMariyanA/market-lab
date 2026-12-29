@@ -42,7 +42,7 @@ def bars(sym, tf):
     old = B.load(sym, tf) if tf in ("5m", "60m") else None
     if old is not None:
         df = pd.concat([old, df])
-        df = df[~df.index.duplicated(keep="last")].sort_index()
+    df = B.clean(df, tf)
     with _LOCK:
         _CACHE[key] = (time.time(), df)
     return df
@@ -50,7 +50,7 @@ def bars(sym, tf):
 
 def daily(sym):
     p = B.path(sym, "1d")
-    if not p.exists() or time.time() - p.stat().st_mtime > 18 * 3600:
+    if B.stale(p, 18):
         try:
             B.save(sym, "1d", B.download(sym, "1d"))
         except Exception:
@@ -130,6 +130,8 @@ def chart_trades(sym, tf="5m", strat=None, trend=None, exit_mode=None, max_cost_
             if not np.isfinite(s):
                 continue
             if last_bar:          # signal on the newest closed bar: the trade starts at the next open
+                if int(g["ts"][i]) + TFMIN[tf] * 60 > time.time():
+                    continue      # this bar is still being drawn: its close is not known yet
                 e = g["c"][i]
                 r = e - s
                 if r <= 0 or cost * abs(e) / r > max_cost_r:
@@ -201,7 +203,7 @@ def run(log=print):
                 paper_tick()
             if now.weekday() < 5 and mins >= 960 and last_extend != now.date():
                 last_extend = now.date()
-                syms = [s for s in sorted(p.stem for p in (B.ROOT / "5m").glob("*.pkl"))]
+                syms = B.symbols("5m")
                 log(f"extending 5-minute history for {len(syms)} symbols")
                 B.fetch_all(syms, tfs=("5m", "60m", "1d"), fresh_hours=10, log=lambda m: None)
                 log("history extended")

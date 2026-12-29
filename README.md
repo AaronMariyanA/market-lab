@@ -385,9 +385,12 @@ The same guides are inside the app. Click your broker to open it.
 </details>
 
 ### Are my keys safe?
-- They are stored only on your computer, in `data/settings.json`. The page never shows them again.
+- They are stored only on your computer, in its own key store: the Keychain on a Mac, the Credential Manager on Windows. The page never shows them again. Keys that an older version kept in `data/settings.json` are moved there at the first start.
+- The first time, your Mac may ask whether Python may use the Keychain. Press **Always Allow**, or **Allow** to be asked again.
+- On a computer without such a store (some Linux systems) they stay in `data/settings.json`, as plain text that only your user can read. The panel says so.
+- The key store protects your keys from being copied or shared by accident. It does not protect them from harmful software running on your own computer.
 - They are sent to one place: your own broker. There is no Market Lab server.
-- The `data` folder is listed in `.gitignore`, so Git leaves it out if you publish your copy. If you share the folder or a ZIP of it yourself, **delete `data/settings.json` first** (and `data/secrets.json` if you used an older version).
+- The `data` folder is listed in `.gitignore`, so Git leaves it out if you publish your copy. Old backups (such as Time Machine) can still hold the plain-text file of an earlier version: make new keys at your broker if anyone else can open them.
 - Market Lab only reads prices. It contains no code that places orders.
 - You can remove a broker's keys, or go back to free data, from the same panel at any time.
 
@@ -411,7 +414,7 @@ The same guides are inside the app. Click your broker to open it.
 ![Swing Lab: backtest results and the radar of forming patterns](docs/swing-lab.jpg)
 
 ## Install (once)
-You need **Python 3.10 or newer** ([python.org/downloads](https://www.python.org/downloads/); on Windows tick
+You need **Python 3.12 or newer** ([python.org/downloads](https://www.python.org/downloads/); on Windows tick
 "Add Python to PATH").
 
 **Mac / Linux**
@@ -424,8 +427,8 @@ bash install.sh
 **Windows:** download the repository as ZIP (green *Code* button, *Download ZIP*), unzip it, and double-click
 `install.bat`.
 
-The installer creates a private Python environment inside the folder, installs four libraries (numpy, pandas,
-tzdata, websocket-client), downloads about 5 years of daily prices for ~520 NSE stocks and indices, and runs the
+The installer creates a private Python environment inside the folder, installs the exact library versions listed in
+`requirements.txt` (each download is checked against its fingerprint), downloads about 5 years of daily prices for ~520 NSE stocks and indices, and runs the
 backtest. It takes 10-20 minutes the first time.
 
 ## Run
@@ -441,8 +444,9 @@ NSE's public website (index members, quotes, company filings), Yahoo Finance (pr
 
 ## Updating from an older version
 1. Close the running Market Lab window, then download the new ZIP and extract it.
-2. Copy your old `data` folder into the new folder. This keeps your history, backtest and saved keys; Angel One keys from the older version keep working.
+2. Copy your old `data` folder into the new folder. This keeps your settings and saved keys.
 3. Run `install.bat` (Windows) or `bash install.sh` (Mac) once, then start it as usual.
+4. Optional, only to keep 5-minute history older than 60 days: run `.venv/bin/python -m lab.convert` once (Windows: `.venv\Scripts\python -m lab.convert`). Prices are now saved in files that can only hold data; this reads the old `.pkl` files, refuses any that hold something other than a price table, and adds them to the new history.
 
 ## License
 MIT. See [LICENSE](LICENSE).

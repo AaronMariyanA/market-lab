@@ -163,6 +163,7 @@ class Broker:
     gap = 0.25                # rest: seconds between two requests
     every = 1.0               # rest: at least this many seconds per round
     ping = None               # ws: (seconds, message)
+    returns_state = False     # the login page sends our one-time `state` back (its own documentation says so)
 
     def redirect(self):
         return f"http://127.0.0.1:{PORT}/broker/{self.id}/callback"
@@ -294,7 +295,7 @@ class Zerodha(Broker):
     id, name, color = "zerodha", "Zerodha", "#e5484d"
     site, docs = "https://developers.kite.trade/", "https://kite.trade/docs/connect/v3/"
     cost, free, speed = "₹500 a month (Kite Connect plan; the free Personal plan has no market data)", False, "Every tick, live"
-    daily = True
+    daily = returns_state = True
     ready = ("Your Zerodha client ID", "A Kite Connect subscription (₹500 a month)", "Your Kite password and app code, for the daily login")
     fields = (field("api_key", "API key", "From My Apps on developers.kite.trade"), field("api_secret", "API secret", "Press Show API secret on the same page"))
     steps = (
@@ -305,7 +306,7 @@ class Zerodha(Broker):
         DAILY("Zerodha"))
 
     def login_url(self, k, state):
-        return "https://kite.zerodha.com/connect/login?v=3&api_key=" + qs(k["api_key"])
+        return "https://kite.zerodha.com/connect/login?v=3&api_key=" + qs(k["api_key"]) + "&redirect_params=" + qs("state=" + state)
 
     def exchange(self, k, q):
         rt = q.get("request_token")
@@ -537,7 +538,7 @@ class Fyers(Broker):
     id, name, color = "fyers", "FYERS", "#2563eb"
     site, docs = "https://myapi.fyers.in/dashboard", "https://fyers.in/api-docs/v3/"
     cost, free, speed = "Free (Prime is faster)", True, "About once a minute on the free plan, every second or two on Prime"
-    kind, daily = "rest", True
+    kind, daily, returns_state = "rest", True, True
     ready = ("Your FYERS client ID", "Your FYERS PIN and TOTP, for the daily login")
     fields = (field("api_key", "App ID", "Looks like XXXXXXXXXX-100", False), field("api_secret", "App secret", "Shown once, when the app is created"))
     steps = (

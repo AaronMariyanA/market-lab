@@ -9,7 +9,7 @@ from .engine import cost_frac, INDEX_SYMS
 
 
 def load_panel(tf, syms=None):
-    syms = syms or sorted(p.stem for p in (B.ROOT / tf).glob("*.pkl"))
+    syms = syms or B.symbols(tf)
     fr = {s: B.load(s, tf) for s in syms}
     fr = {s: d for s, d in fr.items() if d is not None and len(d) > 200}
     idx = sorted(set().union(*[d.index for d in fr.values()]))

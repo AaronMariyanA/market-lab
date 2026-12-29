@@ -6,6 +6,7 @@ Run it again any time to refresh."""
 import sys
 import time
 
+from sm import store
 from . import bars as B
 
 
@@ -33,8 +34,8 @@ def main():
         print("     intraday research (5-minute and hourly grids)...", flush=True)
         from . import engine as E, report
         for tf in ("5m", "60m"):
-            ss = sorted(p.stem for p in (B.ROOT / tf).glob("*.pkl"))
-            E.run_all(ss, tf).to_pickle(B.ROOT.parent / f"trades_{tf}.pkl")
+            ss = B.symbols(tf)
+            store.save(E.run_all(ss, tf), B.ROOT.parent / f"trades_{tf}{store.EXT}")
         report.build()
     print(f"done in {round((time.time() - t0) / 60)} min. Start the dashboard with ./run.sh (or run.bat on Windows).", flush=True)
 

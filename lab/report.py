@@ -6,6 +6,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from sm import store
 from . import bars as B
 from .analyze import FILTERS
 from .engine import INDEX_SYMS, cost_frac
@@ -66,16 +67,16 @@ def candidate_curve(t):
 
 
 def build():
-    t60 = pd.read_pickle(B.ROOT.parent / "trades_60m.pkl")
-    t5 = pd.read_pickle(B.ROOT.parent / "trades_5m.pkl")
-    joint = pd.read_pickle(B.ROOT.parent / "joint.pkl") if (B.ROOT.parent / "joint.pkl").exists() else None
+    t60 = store.load(B.ROOT.parent / f"trades_60m{store.EXT}")
+    t5 = store.load(B.ROOT.parent / f"trades_5m{store.EXT}")
+    # written by the author after the author's own run: they are not worked out from the data on this computer
     findings = [
         ["Costs eat the edge", "A 5-minute stop is usually 0.15–0.25% of price, while one intraday round trip in India costs ~0.094% for stocks "
          "(brokerage, STT, exchange, SEBI, stamp, GST, slippage) and ~0.079% for index futures (STT on futures is now 0.05%). So costs take "
          "0.3–0.5R from every 5-minute trade. Fix used: skip any setup where costs would exceed 0.2R."],
         ["Edges before costs are tiny", "Across 2.9 million hourly trades, 74% of the strategy combinations make money BEFORE costs, but the median "
          "edge is only +0.016R per trade, about one-fifth of the cost."],
-        ["Nothing survives all years", f"{len(joint) if joint is not None else '17,000+'} combinations with data on both timeframes. On 3 years of hourly bars, none "
+        ["Nothing survives all years", "17,000+ combinations with data on both timeframes. On 3 years of hourly bars, none "
          "had a t-stat above 3, and none was positive in every year with more than 300 trades. The best 5-minute results (t ≈ 2.4) are about what "
          "chance alone produces when you try 9,000 variants."],
         ["Switching strategies by recent form fails", "Picking each month whichever strategies did best over the last 3, 6 or 12 months lost money "
@@ -97,8 +98,8 @@ def build():
            "costs": {"stock_pct": round(cost_frac("RELIANCE") * 100, 3), "index_pct": round(cost_frac("NIFTY") * 100, 3)},
            "strategies": {"h60": per_strategy(t60, "60m"), "m5": per_strategy(t5, "5m")},
            "candidate": {**CANDIDATE, "h60": candidate_curve(t60), "m5": candidate_curve(t5)},
-           "findings": findings,
-           "verdict": "No strategy passed: none is reliably profitable after Indian costs across 3 years. The candidate below is the closest to break-even "
+           "findings_from": "the author's own run, not your data", "findings": findings,
+           "verdict_from": "the author's own run, not your data", "verdict": "No strategy passed: none is reliably profitable after Indian costs across 3 years. The candidate below is the closest to break-even "
                       "(about 0R over 3 years, positive in the last 60 days). It runs as a paper trade only, and its live results are logged so the "
                       "evidence keeps growing."}
     OUT.write_text(json.dumps(out))
