@@ -12,10 +12,12 @@ import urllib.parse
 import numpy as np
 import pandas as pd
 
+from sm import store
 from . import market as M
 
 CLS = M.DATA / "classification.json"
 HIST = M.DATA / "history"
+STOCKS = M.DATA / "nifty500.json"
 HIST.mkdir(exist_ok=True)
 
 # the 20 sectors on the map: NSE index, group column, and which stocks belong (NSE classification)
@@ -55,7 +57,25 @@ U = {"list": {}, "cls": {}, "hist": {}, "progress": ""}
 
 def nifty500():
     b = M.get("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv").decode()
-    return {r["Symbol"]: {"name": r["Company Name"], "industry": r["Industry"]} for r in csv.DictReader(io.StringIO(b))}
+    out = {r["Symbol"]: {"name": r["Company Name"], "industry": r["Industry"]} for r in csv.DictReader(io.StringIO(b))}
+    if len(out) > 100:                   # keep the last good list for a day when NSE does not answer
+        STOCKS.write_text(json.dumps(out))
+    return out
+
+
+def stock_list(log=print):
+    """NSE's list, or the one saved last time when NSE does not answer, or an empty one (asked again every minute)."""
+    try:
+        return nifty500()
+    except Exception as e:
+        try:
+            saved = json.loads(STOCKS.read_text())
+            log(f"NSE's stock list did not load ({str(e)[:80]}); using the one saved on this computer")
+            return saved
+        except Exception:
+            log(f"NSE's stock list did not load ({str(e)[:80]}); trying again every minute")
+            U["progress"] = "NSE's website did not answer, so there is no stock list yet. Trying again every minute"
+            return {}
 
 
 def quote(sym):
@@ -100,19 +120,23 @@ def build_classification(log=print):
 def yahoo_daily(y, rng="1y"):
     d = M.get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(y)}?interval=1d&range={rng}")["chart"]["result"][0]
     o = d["indicators"]["quote"][0]
-    return pd.DataFrame({"close": o["close"], "high": o["high"], "volume": o["volume"]},
-                        index=pd.to_datetime(d["timestamp"], unit="s", utc=True).tz_convert(M.IST).normalize().tz_localize(None)).dropna(subset=["close"])
+    df = pd.DataFrame({"close": o["close"], "high": o["high"], "volume": o["volume"]},
+                      index=pd.to_datetime(d["timestamp"], unit="s", utc=True).tz_convert(M.IST).normalize().tz_localize(None)).dropna(subset=["close"])
+    df = df[~df.index.duplicated(keep="last")]
+    now = M.now_ist()                    # today counts only once the market has closed and its last prices are in
+    return df if now.hour * 60 + now.minute >= 945 else df[df.index < pd.Timestamp(now.date())]
 
 
 def build_history(log=print):
     """A year of daily bars per stock, stored per day so a restart does not fetch again."""
     day = M.now_ist().date().isoformat()
-    p = HIST / f"{day}.pkl"
-    if p.exists():
-        U["hist"] = pd.read_pickle(p)
+    p = HIST / f"{day}{store.EXT}"
+    saved = store.load_or_none(p)
+    if saved is not None:
+        U["hist"] = saved
         return
-    old = sorted(HIST.glob("*.pkl"))
-    hist = pd.read_pickle(old[-1]) if old else {}
+    old = sorted(q for q in HIST.glob("*" + store.EXT) if not q.name.startswith("."))
+    hist = (store.load_or_none(old[-1]) if old else None) or {}
     U["hist"] = hist
     for i, s in enumerate(U["list"]):
         try:
@@ -127,7 +151,7 @@ def build_history(log=print):
             hist["IDX:" + name] = yahoo_daily(y)
         except Exception:
             pass
-    pd.to_pickle(hist, p)
+    store.save(hist, p)
     for q in old:
         q.unlink(missing_ok=True)
     U["hist"] = hist

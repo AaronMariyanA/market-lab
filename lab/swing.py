@@ -6,6 +6,7 @@ import multiprocessing as mp
 import numpy as np
 import pandas as pd
 
+from sm import store
 from . import bars as B
 from .features import ema, rma, shift, supertrend
 
@@ -284,6 +285,7 @@ def run_symbol(sym, nifty, start=260):
     return rows
 
 
+TRADES = B.ROOT.parent / f"swing_trades{store.EXT}"
 COLS = ["sym", "strat", "exit", "d_in", "d_out", "days", "gross", "net", "R", "risk", "mkt_up", "rs63", "roc126", "val_cr"]
 _N = {}
 
@@ -298,7 +300,7 @@ def _work(sym):
 
 def run_all(procs=7):
     _N["n"] = nifty_table()
-    syms = [p.stem for p in sorted((B.ROOT / "1d").glob("*.pkl")) if p.stem not in SKIP]
+    syms = [s for s in B.symbols("1d") if s not in SKIP]
     out = []
     if "fork" in mp.get_all_start_methods():
         with mp.get_context("fork").Pool(procs) as pool:
@@ -308,7 +310,7 @@ def run_all(procs=7):
         for s in syms:
             out.extend(_work(s))
     t = pd.DataFrame(out, columns=COLS)
-    t.to_pickle(B.ROOT.parent / "swing_trades.pkl")
+    store.save(t, TRADES)
     return t
 
 

@@ -147,10 +147,12 @@ def build(df, daily, tf_min=5, index_feat=None, sign=1):
         datr = dtr.ewm(alpha=1 / 14, adjust=False).mean()
         ctx = pd.DataFrame({"dup": (dc > e20) & (e20 > e50), "ddn": (dc < e20) & (e20 < e50),
                             "datr_pct": (datr / dc * 100).abs(), "d_e20": e20, "d_ret5": sign * dc.pct_change(5) * 100,
-                            "nr7": (daily["high"] - daily["low"]) <= (daily["high"] - daily["low"]).rolling(7).min()}).shift(1)
+                            "nr7": (daily["high"] - daily["low"]) <= (daily["high"] - daily["low"]).rolling(7).min()})
         ctx.index = [x.date() for x in ctx.index.tz_convert("Asia/Kolkata")] if ctx.index.tz is not None else [x.date() for x in ctx.index]
         ctx = ctx[~ctx.index.duplicated(keep="last")]
-        r = ctx.reindex(date)
+        at = np.searchsorted(np.array(list(ctx.index), dtype="datetime64[D]"), date.astype("datetime64[D]"), side="left") - 1   # the last day before
+        r = ctx.iloc[np.maximum(at, 0)].astype(object)
+        r[at < 0] = np.nan
         f["dup"] = r["dup"].fillna(False).values.astype(bool)
         f["ddn"] = r["ddn"].fillna(False).values.astype(bool)
         f["datr_pct"] = r["datr_pct"].values.astype(float)

@@ -6,7 +6,7 @@
 <title>Smart Money</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/vendor/lightweight-charts/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#2f9e5f;--upbg:#e7f5ec;--upmid:#9fd8b5;--down:#d6455d;--downbg:#fbe9ec;--downmid:#f0a9b5;--blue:#3b5bdb;--gold:#b7791f;--upR:47,158,95;--downR:214,69,93}
 *{box-sizing:border-box}
@@ -318,7 +318,7 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
 </div>
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pc = (x, d = 2) => x == null ? "–" : (x > 0 ? "+" : "") + Number(x).toFixed(d) + "%";
 const THEMES = {
   light: {up: "#2f9e5f", down: "#d6455d", upL: "#9fd8b5", downL: "#f0a9b5", upM: "#5cbf86", downM: "#e88a9a", upR: "47,158,95", downR: "214,69,93", ink: "#141a26", blue: "#3b5bdb", grid: "#dfe3ea",
@@ -453,7 +453,7 @@ function tileHTML(s, big) {
   const vb = volSplit(s);
   const vbx = vb ? `<div class="vbx" title="Volume on rising 5-minute bars (buying) vs falling bars (selling), today"><div class="vt"><span class="up">BUY <b>${vb.b}%</b></span><span class="muted">VOL ${vb.tot}</span><span class="down">SELL <b>${vb.s}%</b></span></div><div class="vs"><i class="b" style="width:${vb.b}%"></i><i class="s" style="width:${vb.s}%"></i></div></div>` : "";
   const det = big ? `<div class="det"><span>ST ${st ? `<b class="${st.dir === "bull" ? "up" : "down"}">${st.type} ${st.dir === "bull" ? "↑" : "↓"}</b> ${st.time}` : "–"}</span>${r.ob ? `<span>OB ${Math.abs(r.ob.dist_pct)}% ${r.ob.dist_pct < 0 ? "below" : "above"}</span>` : ""}${r.fvg ? `<span>FVG ${Math.abs(r.fvg.dist_pct)}% ${r.fvg.dist_pct < 0 ? "below" : "above"}</span>` : ""}<span>LIQ ${s.liq && s.liq.length ? `<i style="color:var(--gold);font-style:normal">${s.liq.join(" + ")} swept</i>` : "not swept"}</span></div>` : "";
-  return `<div class="tile ${side} ${big ? "big" : ""}" data-s="${s.sym}" data-k="t:${s.sym}" data-v="${s.ltp}">
+  return `<div class="tile ${side} ${big ? "big" : ""}" data-s="${esc(s.sym)}" data-k="t:${esc(s.sym)}" data-v="${s.ltp}">
     <canvas></canvas><div class="lab">${big ? `<span class="logo" style="color:${side === "bull" ? "var(--up)" : "var(--down)"}">${esc(s.sym[0])}</span>` : ""}<b style="display:inline">${esc(s.sym)}</b><br><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span>${big ? `<br><span class="stars ${side === "bull" ? "up" : "down"}">${"●".repeat(stars)}<span style="opacity:.25">${"●".repeat(5 - stars)}</span></span>` : `<br>${tag}`}</div>
     <span class="rk ${side === "bull" ? "up" : "down"}">${String(s.rank).padStart(2, "0")}</span>${big || s.rank <= 7 ? `<span class="px" ${big ? 'style="bottom:auto;top:19px"' : ""}>${s.ltp.toLocaleString("en-IN", {minimumFractionDigits: 2})}</span>` : ""}${det}</div>`;
 }

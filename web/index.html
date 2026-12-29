@@ -6,7 +6,7 @@
 <title>Market Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/vendor/lightweight-charts/lightweight-charts.standalone.production.js"></script>
 <script>
 // Dark mode: remembered per browser; applied before the first paint so the page never flashes white.
 try { if (localStorage.getItem("ml-theme") !== "light") document.documentElement.classList.add("dark"); } catch (e) {}   // dark unless the user chose light
@@ -206,7 +206,7 @@ window.RT = {};
 })();
 // ---------- Live prices: free public data or the user's own broker API (tutorials come from lab/brokers.py) ----------
 (function livePrices() {
-  const $ = id => document.getElementById(id), m = $("lpm"), esc = t => String(t ?? "").replace(/[<>&"]/g, c => ({"<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;"}[c]));
+  const $ = id => document.getElementById(id), m = $("lpm"), esc = t => String(t ?? "").replace(/[<>&"']/g, c => ({"<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;"}[c]));
   const post = async (url, body) => {
     const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "X-Requested-With": "marketlab"}, body: JSON.stringify(body || {})});
     let d = {}; try { d = await r.json(); } catch (e) {}
@@ -243,7 +243,7 @@ window.RT = {};
   }
   function detail() {
     const b = bro(sel), s = S || {mode: "free", saved: []}, used = s.mode === sel, has = s.saved.includes(sel);
-    const key = [sel, used, has, used ? s.state : "", used ? s.error : ""].join("|");
+    const key = [sel, used, has, used ? s.state : "", used ? s.error : "", s.keys_error].join("|");
     if (key === shown) return;                                    // keep what the user is typing
     const old = {}; if (shown.split("|")[0] === sel) document.querySelectorAll("#lpform input").forEach(i => old[i.name] = i.value);
     shown = key;
@@ -258,6 +258,7 @@ window.RT = {};
     }
     $("lpdet").innerHTML = `<h3><span class="lg" style="background:${b.color}">${esc(b.name[0])}</span>${esc(b.name)}</h3>
       <div class="facts"><div><b>Cost</b>${esc(b.cost)}</div><div><b>Speed</b>${esc(b.speed)}</div><div><b>Login</b>${b.daily ? "Once a day, on " + esc(b.name) + "'s website" : "Automatic, every day"}</div></div>
+      ${s.keys_error ? `<div class="msg err">${esc(s.keys_error)}</div>` : ""}
       ${used && s.state === "error" ? `<div class="msg err">${esc(s.error)} Market Lab keeps trying; free data is used meanwhile.</div>` : ""}
       <h4>Keep these ready</h4><ul>${b.ready.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
       <h4>Step by step</h4><ol class="steps">${b.steps.map(x => `<li><b class="t">${x[0]}</b><span class="d">${x[1]}</span></li>`).join("")}</ol>
@@ -267,7 +268,7 @@ window.RT = {};
       ${has && b.daily ? `<button class="btn" data-do="login" type="button">Log in to ${esc(b.name)}</button>` : ""}${has && !used ? `<button class="btn" data-do="use" type="button">Use ${esc(b.name)}</button>` : ""}
       ${used ? '<button class="btn" data-do="free" type="button">Use free data instead</button>' : ""}${has ? '<button class="btn" data-do="forget" type="button">Delete my keys</button>' : ""}</div>
       ${b.daily ? `<details><summary>The page after login did not open?</summary><p>Copy the whole address from the browser's address bar (it contains a one-time code) and paste it here.</p><input id="lppaste" type="text" placeholder="http://127.0.0.1…" spellcheck="false" aria-label="Address after login"><div class="row"><button class="btn" data-do="paste" type="button">Finish login</button></div></details>` : ""}</form>
-      <p class="note">Your keys stay on <b>this computer only</b>, in <code>data/settings.json</code>. They are sent to ${esc(b.name)} and nowhere else, this page never shows them again, and the <code>data</code> folder never goes to GitHub. Market Lab only reads prices; it cannot place orders.</p>
+      <p class="note">Your keys stay on <b>this computer only</b>, ${s.keys_in === "file" ? "in <code>data/settings.json</code>: this computer has no Keychain or Credential Manager Market Lab can use, so that file is plain text. Never share or upload it" : "in its own key store (Keychain on a Mac, Credential Manager on Windows)"}. They are sent to ${esc(b.name)} and nowhere else, and this page never shows them again. Market Lab only reads prices; it cannot place orders.</p>
       <p class="note">${b.tested ? "Tested with a real account." : `New: built from ${esc(b.name)}'s API documentation, not yet tested with a real account. If something does not work, please open an issue on GitHub (never post your keys there).`} <a href="${b.docs}" target="_blank" rel="noopener">${esc(b.name)} API documentation</a></p>`;
     document.querySelectorAll("#lpform input").forEach(i => { if (old[i.name]) i.value = old[i.name]; });
   }

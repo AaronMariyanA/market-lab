@@ -18,6 +18,7 @@ import pandas as pd
 
 from sm import feed as F
 from sm import replay as RP
+from sm import safe
 from sx import live as L
 from sx import market as M
 from sx import news as N
@@ -31,6 +32,10 @@ from lab import prices as AN
 
 ROOT = Path(__file__).resolve().parent
 PORT = int(os.environ.get("MARKETLAB_PORT", "8810"))
+# What the pages may talk to: only this app, plus Google's fonts. Nothing on a page can send your keys elsewhere in the
+# background, and no other website can show this app inside itself.
+CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+       "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 _C = {}
 
 
@@ -144,6 +149,8 @@ def since(sec_name, iso):
     if not len(before):
         return None
     today = L.index_value(next(x["index"] for x in U.SECTORS if x["name"] == sec_name)).get("pct") or 0
+    if s.index[-1].date() >= M.now_ist().date():          # the daily bars already hold today: do not count it twice
+        today = 0
     return round((float(s.iloc[-1] / before.iloc[-1]) * (1 + today / 100) - 1) * 100, 2)
 
 
@@ -380,9 +387,20 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def parse_request(self):
+        """Every request passes here first: only this computer's own pages get an answer."""
+        if not super().parse_request():
+            return False
+        if not safe.local_request(self.headers, self.path):
+            self.send_json({"error": "forbidden"}, 403)
+            return False
+        return True
+
     def end_headers(self):
         if not self.path.startswith("/api/"):          # pages always fresh: a change shows on the next reload
             self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
         super().end_headers()
 
     def send_json(self, obj, code=200):
@@ -479,12 +497,17 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError as e:
             return self.send_json({"ok": False, "error": str(e)}, 400)
         except Exception as e:
-            return self.send_json({"ok": False, "error": f"Something went wrong: {str(e)[:120]}"}, 500)
+            return self.send_json({"ok": False, "error": f"Something went wrong ({type(e).__name__}). Nothing was saved. Try again."}, 500)
         return self.send_json({"error": "not found"}, 404)
 
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if "sym" in q:
+            try:
+                q["sym"] = safe.symbol(q["sym"])
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
         try:
             # Smart Money
             if u.path == "/api/sm/live":
@@ -549,14 +572,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(tick([s for s in q.get("syms", "").split(",") if s][:150]))
         except Exception as e:
             import traceback
-            traceback.print_exc()
-            return self.send_json({"error": str(e)}, 500)
+            traceback.print_exc()                    # the details stay in the Terminal window, not on the page
+            return self.send_json({"error": f"This part did not load ({type(e).__name__}). The Terminal window shows the details."}, 500)
         return super().do_GET()
 
 
 def boot():
     log = lambda m: print(m, flush=True)
-    U.U["list"] = U.nifty500()
+    U.U["list"] = U.stock_list(log)
     if U.CLS.exists():
         U.U["cls"] = json.loads(U.CLS.read_text())
     threading.Thread(target=L.run, kwargs={"log": log}, daemon=True).start()
@@ -565,14 +588,20 @@ def boot():
     threading.Thread(target=SW.run, kwargs={"log": log}, daemon=True).start()
 
     def live_symbols():
-        syms = {p.stem for p in (M.DATA / "bars" / "1d").glob("*.pkl")} | set(U.U.get("list") or {}) | set(F.STATE.get("meta") or {})
+        syms = set(LV.B.symbols("1d")) | set(U.U.get("list") or {}) | set(F.STATE.get("meta") or {})
         return sorted(s for s in syms if s not in AN.INDEX_TOKENS and s != "INDIAVIX" and not s.startswith("NIFTY"))[:990]
+    AN.move_old_keys(log)
+    if any((M.DATA / "bars").glob("*/*.pkl")):
+        log("old price files (.pkl) are no longer used. To add their history to the new files, run once: python -m lab.convert. Then delete them.")
     threading.Thread(target=AN.run, args=(live_symbols,), kwargs={"log": log}, daemon=True).start()
     log("live prices: " + ("your own broker API" if AN.enabled() else "free public data (change it with the Live prices button)"))
 
 
     def slow():
         while True:
+            while not U.U["list"]:
+                time.sleep(60)
+                U.U["list"] = U.stock_list(log)
             try:
                 U.build_classification(log)
                 U.build_history(log)

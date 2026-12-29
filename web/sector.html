@@ -6,7 +6,7 @@
 <title>Sector Map</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/vendor/lightweight-charts/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#eef1f5;--card:#fff;--ink:#121826;--ink2:#2b3445;--muted:#6b7487;--line:#e1e5ec;--up:#22a05a;--up2:#4cc27e;--upbg:#e8f6ee;--down:#dc3f54;--down2:#ef8696;--downbg:#fdecef;--blue:#2563eb;--gold:#c27c0e}
 *{box-sizing:border-box}
@@ -203,7 +203,8 @@ table.ag td{padding:2px 4px;text-align:right;font-family:"JetBrains Mono";font-s
 </div></div>
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ej = s => esc(JSON.stringify(String(s ?? "")));        // a text inside an onclick
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pc = (x, d = 2) => x == null || isNaN(x) ? "–" : (x > 0 ? "+" : "") + Number(x).toFixed(d) + "%";
 const cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
 const rs = x => x == null ? "–" : "₹" + Number(x).toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -257,7 +258,7 @@ function crumbs() {
   const c = ['<a onclick="go(\'horizon\')">All sectors</a>'];
   if (ST.view === "horizon") c.push("");
   if (ST.view === "sector") c.push(`<span class="cur">${esc(DATA.name)}</span>`);
-  if (ST.view === "stock") { if (DATA.sector) c.push(`<a onclick="go('sector','${esc(DATA.sector.name)}')">${esc(DATA.sector.name)}</a>`); c.push(`<span class="cur">${esc(DATA.sym)}</span>`); }
+  if (ST.view === "stock") { if (DATA.sector) c.push(`<a onclick="go('sector',${ej(DATA.sector.name)})">${esc(DATA.sector.name)}</a>`); c.push(`<span class="cur">${esc(DATA.sym)}</span>`); }
   $("crumbs").innerHTML = c.filter(Boolean).join(" &nbsp;›&nbsp; ");
 }
 function flash() {
@@ -369,7 +370,7 @@ function hSide() {
   const cl = d.climb.map(c => ({...c, d: c.from - c.to}));
   let placed = false, list = "";
   secs.forEach((s, i) => { if (!placed && d.nifty.v != null && s.v < d.nifty.v) { list += `<div class="niftysep"><span>NIFTY 50</span><span>${pc(d.nifty.v)}</span></div>`; placed = true; }
-    list += `<div class="row" onclick="go('sector','${esc(s.name)}')"><span class="muted">${i + 1}</span><span>${esc(s.name)}</span><div class="bar" style="width:${Math.abs(s.v) / mx * 100}%;background:${s.v >= 0 ? "var(--up)" : "var(--down)"}"></div><span class="mono ${cls(s.v)}" style="text-align:right;font-size:12px" data-k="hl:${esc(s.name)}" data-v="${s.v}">${pc(s.v)}</span></div>`; });
+    list += `<div class="row" onclick="go('sector',${ej(s.name)})"><span class="muted">${i + 1}</span><span>${esc(s.name)}</span><div class="bar" style="width:${Math.abs(s.v) / mx * 100}%;background:${s.v >= 0 ? "var(--up)" : "var(--down)"}"></div><span class="mono ${cls(s.v)}" style="text-align:right;font-size:12px" data-k="hl:${esc(s.name)}" data-v="${s.v}">${pc(s.v)}</span></div>`; });
   const since = ST.range === "today" ? "Today · since the open" : `${RL[ST.range]} · vs last week`;
   $("side").innerHTML = (d.themes.length ? `<h3>Themes beating NIFTY <small>Today · middle stock</small></h3>` + d.themes.map(t => `<div class="kv"><span><b>${esc(t.name)}</b><div class="muted" style="font-size:11px">${esc(t.parent || "")}</div></span><span class="mono" style="text-align:right">${t.beat} of ${t.n}<br><span class="up">${pc(t.pct)}</span></span></div>`).join("") + `<div class="muted" style="font-size:11px;margin-top:4px">NSE has no index for these groups — each shows its middle stock (half its stocks did better, half worse), and how many of its stocks beat NIFTY.</div>` : "")
     + `<h3>Climbing the ranks <small>${since}</small></h3>` + (cl.filter(c => c.d > 0).sort((a, b) => b.d - a.d).slice(0, 4).map(c => `<div class="kv"><span>${esc(c.name)}</span><span class="mono">#${c.from} → #${c.to} <b class="up">▲${c.d}</b></span></div>`).join("") || '<div class="muted">Builds through the day.</div>')
@@ -505,12 +506,12 @@ function sSide() {
       <div style="margin-top:4px"><span class="muted">${esc(d.index)}</span> <b class="mono" data-k="ixl" data-v="${ix.last}">${Number(ix.last || 0).toLocaleString("en-IN", {minimumFractionDigits: 2})}</b> <b class="${cls(ix.pct)}">${pc(ix.pct)}</b> <span class="muted">today${ix.live ? " · live" : ""}</span></div>
       <div class="box3"><div>WEEK<b class="${cls(ix.w1)}">${pc(ix.w1)}</b>NIFTY ${pc(nf.w1)}</div><div>1 MONTH<b class="${cls(ix.m1)}">${pc(ix.m1)}</b>NIFTY ${pc(nf.m1)}</div><div>3 MONTHS<b class="${cls(ix.m3)}">${pc(ix.m3)}</b>NIFTY ${pc(nf.m3)}</div></div></div>
     <h3>Index vs the stocks here <small>Today</small></h3><div class="box2"><div>${esc(d.index)} index<b class="${cls(ix.pct)}">${pc(ix.pct)}</b></div><div>The ${d.n} stocks here, middle stock<b class="${cls(d.middle)}">${pc(d.middle)}</b></div></div>
-    ${d.others.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">The index also holds ${d.others.length} stocks this map shows under other sectors:</div>` + d.others.map(o => `<div class="kv" style="cursor:pointer" onclick="go('stock','${esc(o.sym)}')"><span><b>${esc(o.sym)}</b><div class="muted" style="font-size:10.5px">${esc(o.sector)}</div></span><span class="mono">${rs(o.ltp)} <b class="${cls(o.pct)}">${pc(o.pct)}</b></span></div>`).join("") : ""}
+    ${d.others.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">The index also holds ${d.others.length} stocks this map shows under other sectors:</div>` + d.others.map(o => `<div class="kv" style="cursor:pointer" onclick="go('stock',${ej(o.sym)})"><span><b>${esc(o.sym)}</b><div class="muted" style="font-size:10.5px">${esc(o.sector)}</div></span><span class="mono">${rs(o.ltp)} <b class="${cls(o.pct)}">${pc(o.pct)}</b></span></div>`).join("") : ""}
     <h3>Rank among 20 sectors <small>1 month · last 10 weeks</small></h3>${spark || '<div class="muted">Builds once the price history has loaded.</div>'}
     <h3>Inside the sector <small>${ins.n} stocks</small></h3>${bar("Above their 50-day average", ins.above50, ins.n, `A week ago: ${ins.above50_wk} of ${ins.n}`)}${bar("Rose this week", ins.rose_week, ins.n)}${bar("Within 5% of a 52-week high", ins.near_high, ins.n)}${bar("Trading 1.5× their normal volume today", ins.busy, ins.n)}
     ${peOk ? `<h3>Valuation <small>price ÷ earnings</small></h3><div class="kv"><span>${esc(d.index)}</span><b>${ix.pe}</b></div><div class="kv"><span>NIFTY 50</span><b>${nf.pe}</b></div><div class="muted" style="font-size:11.5px">${ix.pe > nf.pe ? "Priced above" : "Priced below"} the market by ${Math.abs((ix.pe / nf.pe - 1) * 100).toFixed(0)}%</div>` : ""}
-    <h3>Moved most this week</h3>${d.movers.map(m => `<div class="kv" style="cursor:pointer" onclick="go('stock','${esc(m.sym)}')"><span><b>${esc(m.sym)}</b></span><span class="mono ${cls(m.w1)}">${pc(m.w1)}</span></div>`).join("")}
-    <h3>Slowed lately</h3>${d.laggards.map(m => `<div class="kv" style="cursor:pointer" onclick="go('stock','${esc(m.sym)}')"><span><b>${esc(m.sym)}</b></span><span class="mono ${cls(m.w1)}">${pc(m.w1)}</span></div>`).join("")}
+    <h3>Moved most this week</h3>${d.movers.map(m => `<div class="kv" style="cursor:pointer" onclick="go('stock',${ej(m.sym)})"><span><b>${esc(m.sym)}</b></span><span class="mono ${cls(m.w1)}">${pc(m.w1)}</span></div>`).join("")}
+    <h3>Slowed lately</h3>${d.laggards.map(m => `<div class="kv" style="cursor:pointer" onclick="go('stock',${ej(m.sym)})"><span><b>${esc(m.sym)}</b></span><span class="mono ${cls(m.w1)}">${pc(m.w1)}</span></div>`).join("")}
     <div class="muted" style="font-size:11px;margin-top:12px">Screener output · not investment advice</div>`;
 }
 
@@ -527,7 +528,7 @@ function stock(fresh) {
     price = `<svg viewBox="0 0 ${PW} ${PH}" style="width:100%;height:${PH}px">${lines.nifty ? `<polyline fill="none" stroke="#9aa3b2" stroke-width="1.3" points="${P(lines.nifty)}"/>` : ""}${lines.sector ? `<polyline fill="none" stroke="#22a05a" stroke-width="1.3" points="${P(lines.sector)}"/>` : ""}<polyline fill="none" stroke="#2563eb" stroke-width="1.8" points="${P(lines.stock)}"/></svg>
       <div style="font-size:11px"><span style="color:#2563eb">— ${esc(d.sym)} <b>${pc(lines.m3.stock)}</b></span> &nbsp; ${lines.sector ? `<span style="color:#22a05a">— ${esc(d.sector.name)} <b>${pc(lines.m3.sector)}</b></span>` : ""}<br><span class="muted">— NIFTY 50 <b>${pc(lines.m3.nifty)}</b></span></div>`; }
   v.innerHTML = `<div class="vt"><b>${esc(d.sym)} · up close</b><div>${esc(d.cls.basic || "")} · ${esc(d.sector ? d.sector.name : d.cls.sector || "")} · everything about this one stock</div></div>
-    <button class="close" onclick="${d.sector ? `go('sector','${esc(d.sector.name)}')` : "go('horizon')"}">✕</button>
+    <button class="close" onclick="${d.sector ? `go('sector',${ej(d.sector.name)})` : "go('horizon')"}">✕</button>
     <svg width="100%" height="100%" class="fade-in" id="stsvg">
       ${[90, 140, 200, 270].map(k => `<circle cx="${cx}" cy="${cy}" r="${k}" fill="none" stroke="#00000008"/>`).join("")}
       ${[[260, 150], [260, 330], [260, 470], [W - 260, 140], [W - 260, 330], [W - 260, 450]].map(([x, y], i) => `<path d="M${cx} ${cy} C ${(cx + x) / 2} ${cy}, ${(cx + x) / 2} ${y}, ${x} ${y}" fill="none" stroke="#9aa3b2" stroke-width="1"/><path d="M${cx} ${cy} C ${(cx + x) / 2} ${cy}, ${(cx + x) / 2} ${y}, ${x} ${y}" fill="none" stroke="#2563eb" stroke-width="2" class="flow" style="animation-duration:${2 + i * .3}s" opacity=".7"/>`).join("")}
@@ -539,7 +540,7 @@ function stock(fresh) {
       ${below != null ? `<text x="${cx}" y="${cy + 86}" font-size="10.5" fill="#2563eb" text-anchor="middle">blue ring: ${below.toFixed(1)}% below its 52-week high</text>` : ""}
       <text x="${cx}" y="${cy + 112}" font-size="10.5" font-weight="800" fill="#4b5565" text-anchor="middle" letter-spacing="1">PEERS · ${esc((d.row.group || "").toUpperCase())}</text>
       <text x="${cx}" y="${cy + 125}" font-size="10" fill="#6b7487" text-anchor="middle">click one to switch</text></svg>
-    <div class="peers" style="left:${cx - 320}px;width:640px;top:${cy + 134}px">${peers.slice(0, 11).map(p => `<div class="peer" onclick="go('stock','${esc(p.sym)}')">${esc(p.sym)}<span class="${cls(p.pct)}" data-k="pp:${esc(p.sym)}" data-v="${p.pct}">${pc(p.pct)}</span></div>`).join("")}${peers.length > 11 ? `<div class="peer" style="color:var(--blue)">+${peers.length - 11} more<span class="muted">in Peers</span></div>` : ""}</div>
+    <div class="peers" style="left:${cx - 320}px;width:640px;top:${cy + 134}px">${peers.slice(0, 11).map(p => `<div class="peer" onclick="go('stock',${ej(p.sym)})">${esc(p.sym)}<span class="${cls(p.pct)}" data-k="pp:${esc(p.sym)}" data-v="${p.pct}">${pc(p.pct)}</span></div>`).join("")}${peers.length > 11 ? `<div class="peer" style="color:var(--blue)">+${peers.length - 11} more<span class="muted">in Peers</span></div>` : ""}</div>
     <div class="fcard" style="left:14px;top:60px;width:240px"><h4>✦ News &amp; policy <small>naming ${esc(d.sym)}</small></h4>${d.news.slice(0, 2).map(h => `<div class="fn"><span class="tg ${h.tag[0]}">${h.tag}</span> <span class="muted" style="font-size:11px">${new Date(h.time).toLocaleDateString("en-IN", {timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short"})}</span><div class="t"><a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a></div><div class="muted" style="font-size:11px">${esc(h.source)}</div></div>`).join("") || '<div class="muted">No headlines in 60 days.</div>'}</div>
     <div class="fcard" style="left:14px;top:270px;width:240px"><h4>Price · last 3 months <small>all start at 100</small></h4>${price || '<div class="muted">History loading…</div>'}</div>
     <div class="fcard" style="left:14px;top:430px;width:240px"><h4>Where the price sits</h4><div class="kv"><span>52-week high</span><b>${below != null ? below.toFixed(1) + "% below" : "–"}</b></div><div class="mini"><i style="display:block;height:100%;width:${below != null ? 100 - below : 0}%;background:#2563eb"></i></div>
@@ -557,7 +558,7 @@ function stock(fresh) {
       ${d.cls.pe ? `<div>PE<b>${d.cls.pe}</b></div>` : ""}<div>MARKET VALUE<b>${d.cls.mcap ? "₹" + Math.round(d.cls.mcap / 1e7).toLocaleString("en-IN") + " cr" : "–"}</b></div></div>
       <div style="display:flex;gap:6px;align-items:center"><button class="btn" id="openc">Open chart</button><button class="mbtn" id="star" title="Add to watchlist" style="margin-top:8px;font-size:15px">${star ? "★" : "☆"}</button></div></div>
     <h3>Peers · ${peers.length} <small>${esc(d.row.group || "")} · Today · highest % first</small></h3>
-    ${peers.map(p => `<div class="kv" style="cursor:pointer" onclick="go('stock','${esc(p.sym)}')"><b>${esc(p.sym)}</b><span class="mono">${rs(p.ltp)} <b class="${cls(p.pct)}" data-k="pl:${esc(p.sym)}" data-v="${p.pct}">${pc(p.pct)}</b></span></div>`).join("") || '<div class="muted">No peers in this group.</div>'}
+    ${peers.map(p => `<div class="kv" style="cursor:pointer" onclick="go('stock',${ej(p.sym)})"><b>${esc(p.sym)}</b><span class="mono">${rs(p.ltp)} <b class="${cls(p.pct)}" data-k="pl:${esc(p.sym)}" data-v="${p.pct}">${pc(p.pct)}</b></span></div>`).join("") || '<div class="muted">No peers in this group.</div>'}
     <div class="muted" style="font-size:11px;margin-top:12px;text-align:center">Screener output · not investment advice</div>`;
   $("openc").onclick = () => openChart(d.sym);
   $("star").onclick = () => { const w = JSON.parse(localStorage.getItem("sm_watch") || "[]"), i = w.indexOf(d.sym); i >= 0 ? w.splice(i, 1) : w.push(d.sym); localStorage.setItem("sm_watch", JSON.stringify(w)); $("star").textContent = i >= 0 ? "☆" : "★"; };

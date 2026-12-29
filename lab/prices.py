@@ -3,9 +3,9 @@
   free      the default. Public data polled every few seconds (Yahoo Finance charts, NSE's public website).
   <broker>  the user's own API keys at one of the supported brokers. Changes are pushed to the page every 250 ms.
 
-The keys are saved only on this computer, in data/settings.json (the data/ folder is never uploaded to GitHub: see
-.gitignore). They are sent to one place only: that broker's own servers. They are never printed, logged, or sent
-back to the page. Market data only: this module never places orders."""
+The keys and the day's logins are saved only on this computer, in the Mac's Keychain or the Windows Credential
+Manager (lab/keystore.py). data/settings.json holds no key, only which source is in use. The keys are sent to one
+place only: that broker's own servers. They are never printed, logged, or sent back to the page. Market data only: this module never places orders."""
 import datetime as dt
 import json
 import os
@@ -19,6 +19,7 @@ except ImportError:                        # an older install: run install.bat /
     websocket = None
 
 from lab import brokers as B
+from lab import keystore as K
 from sm import market as M
 
 SETTINGS = M.DATA / "settings.json"
@@ -38,7 +39,10 @@ _CUR = {"feed": None}
 
 
 # ----------------------------------------------------------------------------- settings (kept on this computer only)
-def _read():
+SECRET = tuple(B.ALL) + ("sessions",)       # what goes to the key store; anything else is an ordinary setting
+
+
+def _file():
     for p in (SETTINGS, OLD_SECRETS):
         try:
             d = json.loads(p.read_text())
@@ -47,6 +51,39 @@ def _read():
         except Exception:
             pass
     return {}
+
+
+def _read(must=False):
+    """Settings and keys together. must=True: stop with the reason when the key store does not open."""
+    d = _file()
+    if K.place() == "file":
+        return d
+    try:
+        safe = K.load(again=must)
+    except K.Unavailable as e:
+        if must:
+            raise
+        STATUS["keys_error"] = str(e)
+        return d
+    STATUS["keys_error"] = None
+    return {**d, **safe}
+
+
+def move_old_keys(log=print):
+    """Keys that an earlier version left in the plain-text file go to the key store, and out of the file."""
+    d = _file()
+    found = {k: d[k] for k in SECRET if d.get(k)}
+    if not found:
+        return
+    if K.place() == "file":
+        log("live prices: this computer has no key store, so your keys stay in data/settings.json (readable by your user only)")
+        return
+    try:
+        with _SAVE:
+            _write(_read(must=True))
+        log("live prices: your saved keys were moved from data/settings.json to your computer's key store")
+    except K.Unavailable as e:
+        log(f"live prices: your keys are still in data/settings.json. {e}")
 
 
 def _keys(bid, d=None):
@@ -73,6 +110,19 @@ def enabled():
 
 
 def _write(d):
+    if K.place() != "file":
+        K.save({k: v for k, v in d.items() if k in SECRET and v})       # raises, and changes nothing, when it cannot
+        d = {k: v for k, v in d.items() if k not in SECRET}
+    _put(d)
+
+
+def _use(m):
+    """Remember which source is in use. This is no secret, so it works also when the key store does not open."""
+    with _SAVE:
+        _put({**_file(), "mode": m})
+
+
+def _put(d):
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # readable only by you (no effect on Windows)
@@ -128,7 +178,7 @@ def _keep(bid, s):
     STATUS["login"] = int(time.time())
     if b.daily:
         with _SAVE:
-            d = _read()
+            d = _read(must=True)
             d.setdefault("sessions", {})[bid] = {"day": _day(b), "s": s}
             _write(d)
 
@@ -138,7 +188,10 @@ def _drop(bid):
     with _SAVE:
         d = _read()
         if (d.get("sessions") or {}).pop(bid, None):
-            _write(d)
+            try:
+                _write(d)
+            except K.Unavailable:
+                pass                         # the login already ended at the broker
 
 
 # ----------------------------------------------------------------------------- what the page may see and do
@@ -148,7 +201,7 @@ def public_status():
     b = B.ALL.get(m)
     return {"mode": m, "name": b.name if b else None, "speed": b.speed if b else None, "daily": bool(b and b.daily), "has_keys": saved(m, d) if b else False,
             "saved": [i for i in B.ALL if saved(i, d)], "state": STATUS["state"], "error": STATUS["error"], "subscribed": STATUS["subscribed"],
-            "ticks": STATUS["ticks"], "since": STATUS["since"], "library": websocket is not None}
+            "ticks": STATUS["ticks"], "since": STATUS["since"], "keys_in": K.place(), "keys_error": STATUS.get("keys_error"), "library": websocket is not None}
 
 
 def cards():
@@ -166,10 +219,7 @@ def set_mode(m):
         b = _broker(m)
         if not saved(m):
             raise ValueError(f"Save your {b.name} keys first.")
-    with _SAVE:
-        d = _read()
-        d["mode"] = m
-        _write(d)
+    _use(m)
     restart()
 
 
@@ -194,7 +244,7 @@ def save_keys(body):
                 msg = msg.replace(v, "•••") if len(v) >= 4 else msg
             raise ValueError(msg)
     with _SAVE:
-        d = _read()
+        d = _read(must=True)
         d[bid] = keys
         (d.get("sessions") or {}).pop(bid, None)
         d["mode"] = bid
@@ -218,7 +268,8 @@ def finish_login(bid, q):
     state, t = _PENDING.get(bid, (None, 0))
     if not state or time.time() - t > 900:
         raise ValueError(f"This login was not started from Market Lab, or it took too long. Press Log in to {b.name} again.")
-    if q.get("state") and bid in ("fyers", "paytm") and not secrets.compare_digest(q["state"], state):
+    back = str(q.get("state") or "")
+    if (back or b.returns_state) and not secrets.compare_digest(back.encode(), state.encode()):
         raise ValueError(f"This login does not belong to the one Market Lab started. Press Log in to {b.name} again.")
     try:
         s = b.exchange(_keys(bid), q)
@@ -227,10 +278,7 @@ def finish_login(bid, q):
     except ValueError as e:
         raise ValueError(_clean(e, bid))
     _PENDING.pop(bid, None)
-    with _SAVE:
-        d = _read()
-        d["mode"] = bid
-        _write(d)
+    _use(bid)
     restart(bid, s)
     return b.name
 
@@ -238,7 +286,11 @@ def finish_login(bid, q):
 def forget_keys(bid=None):
     """Delete one broker's keys from this computer (all of them when no broker is named)."""
     with _SAVE:
-        d = _read()
+        try:
+            d = _read(must=True)
+        except K.Unavailable:                # the store cannot be read: delete all of it
+            K.clear()
+            d = _read()
         for i in ([bid] if bid in B.ALL else list(B.ALL)):
             d.pop(i, None)
             (d.get("sessions") or {}).pop(i, None)
